@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>modeldeck</title>
+    <script>
+      try {
+        document.documentElement.dataset.theme = localStorage.getItem("md.theme") || "tokyo";
+      } catch (err) {
+        document.documentElement.dataset.theme = "tokyo";
+      }
+    </script>
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <div id="app" class="window">
+      <aside id="sidebar">
+        <div class="win-title">
+          <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="win-name">modeldeck</span>
+          <span class="win-tag">v0.1</span>
+        </div>
+
+        <div class="brand">
+          <div class="brand-mark">md</div>
+          <div class="brand-text">
+            <div class="brand-name">modeldeck</div>
+            <div class="brand-sub">local first · cloud on demand</div>
+          </div>
+        </div>
+
+        <button id="newChat" class="new-chat" title="New chat (Ctrl+N)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          <span>New chat</span>
+          <kbd>ctrl N</kbd>
+        </button>
+
+        <div class="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></svg>
+          <input id="sessionSearch" type="search" placeholder="Search chats" spellcheck="false" aria-label="Search chats" />
+          <kbd>/</kbd>
+        </div>
+
+        <div class="side-label"><span>Agents</span><span id="agentCount" class="count">0</span></div>
+        <div id="agentList" class="agent-list" role="list"></div>
+
+        <div class="side-label"><span>Chats</span><span id="chatCount" class="count">0</span></div>
+        <div id="sessionList" class="session-list" role="list"></div>
+
+        <div class="side-foot">
+          <div class="foot-row">
+            <span id="ollamaDot" class="dot"></span>
+            <span id="ollamaLabel">Ollama</span>
+          </div>
+          <div id="cwdLabel" class="cwd"></div>
+          <div class="theme-row" id="themeRow">
+            <span class="theme-label">theme</span>
+          </div>
+          <div class="ext-row">
+            <button id="skillsBtn" class="mini-btn" title="Skills">skills <span id="skillCount">0</span></button>
+            <button id="mcpBtn" class="mini-btn" title="MCP servers">mcp <span id="mcpCount">0</span></button>
+          </div>
+          <div class="foot-dim"><kbd>ctrl K</kbd> commands · <span id="footSessions">~/.modeldeck</span></div>
+        </div>
+      </aside>
+
+      <main id="main">
+        <header class="topbar">
+          <button id="menuBtn" class="icon-btn menu-btn" aria-label="Chats">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+          </button>
+
+          <div class="model-picker" id="modelPicker">
+            <span id="modelDot" class="dot"></span>
+            <select id="modelSelect" aria-label="Model"></select>
+            <svg class="caret" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+          </div>
+
+          <span id="providerPill" class="pill subtle">ollama</span>
+          <span class="ws" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i></span>
+          <span id="chatTitle" class="chat-title"></span>
+
+          <div class="topbar-right">
+            <input
+              id="ctxInput"
+              class="ghost-btn ctx-num"
+              type="number"
+              min="512"
+              max="1048576"
+              step="1"
+              title="Context window (local models)"
+              aria-label="Context window"
+              hidden
+            />
+            <span id="ctxPill" class="pill ctx" title="Context used in this chat">
+              <span class="ctx-bar"><i id="ctxFill"></i></span>
+              <span id="ctxText">0</span>
+            </span>
+            <button id="paletteBtn" class="ghost-btn kbd-btn" title="Command palette (Ctrl+K)" aria-label="Command palette">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8l4 4-4 4M12 16h7" /></svg>
+              <span>⌘K</span>
+            </button>
+            <button id="settingsBtn" class="icon-btn" title="Session settings" aria-label="Session settings">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.7 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.1a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+              </svg>
+            </button>
+            <button id="moreBtn" class="icon-btn" title="More" aria-label="More actions" aria-expanded="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle cx="19" cy="12" r="1.4" /></svg>
+            </button>
+
+            <div id="moreMenu" class="menu" hidden>
+              <button data-act="agents">
+                <span>Agents</span><em>presets: model + system + skills</em>
+              </button>
+              <button data-act="skills"><span>Skills</span><em>reusable instruction packs</em></button>
+              <button data-act="mcp"><span>MCP servers</span><em>tools from external servers</em></button>
+              <div class="menu-sep"></div>
+              <button data-act="export">
+                <span>Export markdown</span><kbd>ctrl E</kbd>
+              </button>
+              <button data-act="copy-all"><span>Copy transcript</span><kbd>ctrl shift C</kbd></button>
+              <button data-act="rename"><span>Rename chat</span></button>
+              <div class="menu-sep"></div>
+              <button data-act="clear"><span>Clear this chat</span></button>
+              <button data-act="power" class="danger"><span>AI off</span><em>stop Ollama + LM Studio</em></button>
+            </div>
+          </div>
+        </header>
+
+        <section id="messages" class="messages" aria-live="polite">
+          <div id="empty" class="empty">
+            <div class="empty-mark">md</div>
+            <h1>modeldeck</h1>
+            <p>Every model you own, one prompt line. Local when it can, free cloud when it must.</p>
+            <div class="starters" id="starters">
+              <button data-prompt="Explain what this project does, file by file.">Explain this project</button>
+              <button data-prompt="Read the attached file and list the bugs you can prove.">Review a file</button>
+              <button data-prompt="Here is an error I got. Explain the cause and the smallest fix:">Debug an error</button>
+              <button data-prompt="Write a commit message for the changes I describe below.">Commit message</button>
+            </div>
+            <div class="empty-keys">
+              <span><kbd>ctrl K</kbd> palette</span>
+              <span><kbd>ctrl N</kbd> new chat</span>
+              <span><kbd>ctrl /</kbd> shortcuts</span>
+              <span><kbd>/</kbd> commands</span>
+            </div>
+          </div>
+        </section>
+
+        <button id="jumpBtn" class="jump-btn" hidden>↓ latest</button>
+
+        <footer class="composer-wrap">
+          <div id="attachments" class="chips"></div>
+          <div class="composer-shell">
+            <div id="slashMenu" class="slashmenu" hidden></div>
+            <div class="composer" id="composer">
+              <button id="attachBtn" class="icon-btn" title="Attach files" aria-label="Attach files">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.5 12.5 21a5 5 0 0 1-7-7l8-8a3.5 3.5 0 0 1 5 5l-8 8a2 2 0 0 1-3-3l7-7" /></svg>
+              </button>
+              <textarea id="input" rows="1" placeholder="Message modeldeck…" spellcheck="false" aria-label="Message"></textarea>
+              <button id="sendBtn" class="send-btn" title="Send (Enter)">
+                <svg class="send-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6" /></svg>
+                <svg class="stop-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" /></svg>
+              </button>
+            </div>
+          </div>
+          <div class="hintrow">
+            <button id="pathBtn" class="link-btn">attach path</button>
+            <button id="runBtn" class="link-btn">run command</button>
+            <span id="activeTags" class="active-tags"></span>
+            <span class="hint-dim">Enter send · Shift+Enter newline · <kbd>ctrl K</kbd> commands</span>
+          </div>
+        </footer>
+
+        <div class="statusbar">
+          <span class="seg"><i id="statusDot" class="dot"></i><span id="statusModel">no model</span></span>
+          <span class="seg dim" id="statusProvider">local</span>
+          <span class="seg dim" id="statusCtx">ctx 0</span>
+          <span class="seg dim" id="statusSpeed">idle</span>
+          <span class="seg grow"></span>
+          <span class="seg dim mono" id="statusCwd"></span>
+        </div>
+      </main>
+    </div>
+
+    <div id="palette" class="overlay" hidden>
+      <div class="palette" role="dialog" aria-modal="true" aria-label="Command palette">
+        <div class="palette-input">
+          <span class="chev">›</span>
+          <input id="paletteInput" placeholder="Run a command, open a chat, switch model…" spellcheck="false" />
+          <kbd>esc</kbd>
+        </div>
+        <div id="paletteList" class="palette-list"></div>
+        <div class="palette-foot">
+          <span><kbd>↑</kbd><kbd>↓</kbd> move</span>
+          <span><kbd>↵</kbd> run</span>
+          <span><kbd>tab</kbd> complete</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="help" class="overlay" hidden>
+      <div class="sheet help-sheet" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
+        <div class="sheet-head">
+          <h2>keys</h2>
+          <button class="icon-btn" data-close="help" aria-label="Close">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <div class="keygrid">
+          <div><kbd>ctrl K</kbd><span>command palette</span></div>
+          <div><kbd>ctrl N</kbd><span>new chat</span></div>
+          <div><kbd>ctrl B</kbd><span>toggle sidebar</span></div>
+          <div><kbd>ctrl /</kbd><span>this sheet</span></div>
+          <div><kbd>ctrl E</kbd><span>export markdown</span></div>
+          <div><kbd>ctrl ↵</kbd><span>send</span></div>
+          <div><kbd>esc</kbd><span>stop reply / close</span></div>
+          <div><kbd>/</kbd><span>slash commands</span></div>
+          <div><kbd>↑</kbd><span>recall last prompt</span></div>
+          <div><kbd>tab</kbd><span>complete command</span></div>
+        </div>
+        <p class="sheet-note">Local replies run on the machine. Nothing leaves it without a cloud model and a key.</p>
+      </div>
+    </div>
+
+    <dialog id="settingsDlg" class="sheet settings-sheet">
+      <form method="dialog" class="sheet-form">
+        <div class="sheet-head">
+          <h2>session</h2>
+          <button type="submit" value="cancel" class="icon-btn" aria-label="Close">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+
+        <label class="field">
+          <span>System prompt</span>
+          <textarea id="systemInput" rows="4" spellcheck="false" placeholder="You are a terse senior engineer…"></textarea>
+        </label>
+
+        <label class="field">
+          <span>Temperature <output id="tempOut">0.30</output></span>
+          <input id="tempInput" type="range" min="0" max="1.5" step="0.05" value="0.3" />
+        </label>
+
+        <label class="field">
+          <span>Theme</span>
+          <select id="themeSelect"></select>
+        </label>
+
+        <div class="field">
+          <span>Context window <output id="ctxMaxOut"></output></span>
+          <div class="ctx-line">
+            <input
+              id="ctxInput2"
+              type="number"
+              min="512"
+              max="1048576"
+              step="1"
+              list="ctxPresets"
+              aria-label="Context window"
+            />
+            <span class="dim small" id="ctxHint">local models only</span>
+          </div>
+          <div class="chip-row" id="ctxChips"></div>
+          <datalist id="ctxPresets">
+            <option value="2048"></option>
+            <option value="4096"></option>
+            <option value="8192"></option>
+            <option value="16384"></option>
+            <option value="32768"></option>
+            <option value="65536"></option>
+            <option value="131072"></option>
+            <option value="262144"></option>
+            <option value="524288"></option>
+            <option value="1048576"></option>
+          </datalist>
+        </div>
+
+        <div class="sheet-foot">
+          <span class="dim small" id="settingsNote"></span>
+          <button type="submit" value="save" class="primary-btn">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="agentsDlg" class="sheet wide-sheet">
+      <div class="sheet-form">
+        <div class="sheet-head">
+          <h2>agents</h2>
+          <button type="button" class="icon-btn" data-close="agentsDlg" aria-label="Close">&times;</button>
+        </div>
+        <div class="split">
+          <div class="pane-list">
+            <div id="agentPane" class="pane-items"></div>
+            <button type="button" id="agentNew" class="dash-btn">+ new agent</button>
+          </div>
+          <form id="agentForm" class="pane-edit">
+            <input type="hidden" id="agentId" />
+            <label class="field">
+              <span>Name</span>
+              <input id="agentName" type="text" spellcheck="false" placeholder="Reviewer" />
+            </label>
+            <div class="two">
+              <label class="field">
+                <span>Emoji</span>
+                <input id="agentEmoji" type="text" maxlength="4" placeholder="🔍" />
+              </label>
+              <label class="field">
+                <span>Model</span>
+                <select id="agentModelPick"></select>
+              </label>
+            </div>
+            <label class="field">
+              <span>Model id — any local or cloud id, or type your own</span>
+              <input
+                id="agentModel"
+                type="text"
+                list="modelIds"
+                spellcheck="false"
+                placeholder="local-7b or groq/openai/gpt-oss-120b"
+              />
+            </label>
+            <label class="field">
+              <span>System prompt</span>
+              <textarea id="agentSystem" rows="4" spellcheck="false"></textarea>
+            </label>
+            <div class="two">
+              <label class="field">
+                <span>Temperature</span>
+                <input id="agentTemp" type="number" min="0" max="2" step="0.05" />
+              </label>
+              <label class="field">
+                <span>Context — 512 to 1,048,576</span>
+                <input id="agentCtx" type="number" min="512" max="1048576" step="1" list="ctxPresets" />
+              </label>
+            </div>
+            <div class="field">
+              <span>Skills</span>
+              <div id="agentSkills" class="check-grid"></div>
+            </div>
+            <div class="field">
+              <span>MCP servers</span>
+              <div id="agentMcp" class="check-grid"></div>
+            </div>
+            <label class="check-line"><input type="checkbox" id="agentTools" /> call MCP tools</label>
+            <div class="sheet-foot">
+              <button type="button" id="agentDelete" class="ghost-btn danger-text">Delete</button>
+              <div class="foot-actions">
+                <button type="button" id="agentUse" class="ghost-btn">Use now</button>
+                <button type="submit" class="primary-btn">Save</button>
+              </div>
+            </div>
+          </form>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="skillsDlg" class="sheet wide-sheet">
+      <div class="sheet-form">
+        <div class="sheet-head">
+          <h2>skills</h2>
+          <button type="button" class="icon-btn" data-close="skillsDlg" aria-label="Close">&times;</button>
+        </div>
+        <div class="split">
+          <div class="pane-list">
+            <div id="skillPane" class="pane-items"></div>
+            <button type="button" id="skillNew" class="dash-btn">+ new skill</button>
+          </div>
+          <form id="skillForm" class="pane-edit">
+            <input type="hidden" id="skillId" />
+            <label class="field">
+              <span>Name</span>
+              <input id="skillName" type="text" spellcheck="false" placeholder="Code review" />
+            </label>
+            <label class="field">
+              <span>Description</span>
+              <input id="skillDesc" type="text" spellcheck="false" placeholder="What it is for" />
+            </label>
+            <label class="field">
+              <span>Keywords</span>
+              <input id="skillKeys" type="text" spellcheck="false" placeholder="comma separated, used by auto" />
+            </label>
+            <label class="field">
+              <span>Instructions</span>
+              <textarea id="skillBody" rows="8" spellcheck="false" placeholder="You are…"></textarea>
+            </label>
+            <div class="two">
+              <label class="check-line"><input type="checkbox" id="skillDefault" /> on for new chats</label>
+              <label class="check-line"><input type="checkbox" id="skillAuto" /> auto by keyword</label>
+            </div>
+            <label class="check-line"><input type="checkbox" id="skillOn" /> enabled in this chat</label>
+            <div class="sheet-foot">
+              <button type="button" id="skillDelete" class="ghost-btn danger-text">Delete</button>
+              <button type="submit" class="primary-btn">Save</button>
+            </div>
+          </form>
+        </div>
+        <p class="sheet-note">Markdown files in ~/.modeldeck/skills. Enabled skills join the system prompt for this chat; auto skills trigger on their keywords.</p>
+      </div>
+    </dialog>
+
+    <dialog id="mcpDlg" class="sheet wide-sheet">
+      <div class="sheet-form">
+        <div class="sheet-head">
+          <h2>mcp servers</h2>
+          <button type="button" class="icon-btn" data-close="mcpDlg" aria-label="Close">&times;</button>
+        </div>
+        <div class="split">
+          <div class="pane-list">
+            <div id="mcpPane" class="pane-items"></div>
+            <div id="mcpPresets" class="preset-row"></div>
+            <button type="button" id="mcpNew" class="dash-btn">+ blank server</button>
+          </div>
+          <form id="mcpForm" class="pane-edit">
+            <input type="hidden" id="mcpId" />
+            <label class="field">
+              <span>Name</span>
+              <input id="mcpName" type="text" spellcheck="false" placeholder="Filesystem" />
+            </label>
+            <label class="field">
+              <span>Transport</span>
+              <select id="mcpTransport">
+                <option value="stdio">stdio — spawn a command</option>
+                <option value="http">http — streamable endpoint</option>
+              </select>
+            </label>
+            <div id="mcpStdioFields">
+              <label class="field">
+                <span>Command</span>
+                <input id="mcpCommand" type="text" spellcheck="false" placeholder="npx" />
+              </label>
+              <label class="field">
+                <span>Arguments (one per line)</span>
+                <textarea id="mcpArgs" rows="3" spellcheck="false" placeholder="-y&#10;@modelcontextprotocol/server-filesystem&#10;C:\path\to\folder"></textarea>
+              </label>
+            </div>
+            <div id="mcpHttpFields" hidden>
+              <label class="field">
+                <span>URL</span>
+                <input id="mcpUrl" type="text" spellcheck="false" placeholder="http://127.0.0.1:8931/mcp" />
+              </label>
+            </div>
+            <label class="check-line"><input type="checkbox" id="mcpEnabled" /> enabled</label>
+            <label class="check-line"><input type="checkbox" id="mcpOn" /> use in this chat</label>
+            <div class="sheet-foot">
+              <button type="button" id="mcpDelete" class="ghost-btn danger-text">Delete</button>
+              <div class="foot-actions">
+                <button type="button" id="mcpTest" class="ghost-btn">Test</button>
+                <button type="submit" class="primary-btn">Save</button>
+              </div>
+            </div>
+            <pre id="mcpOut" class="mcp-out" hidden></pre>
+          </form>
+        </div>
+        <p class="sheet-note">Saved to ~/.modeldeck/mcp.json. Servers start on demand only when a chat has tools enabled. Commands run with your user account.</p>
+      </div>
+    </dialog>
+
+    <datalist id="modelIds"></datalist>
+
+    <input id="fileInput" type="file" multiple hidden />
+    <div id="toast" class="toast" role="status"></div>
+    <script src="/app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,37 @@
+{
+  "name": "modeldeck",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local-first model switcher and chat REPL for Ollama plus free cloud APIs",
+  "bin": {
+    "modeldeck": "bin/modeldeck.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node bin/modeldeck.mjs",
+    "web": "node bin/modeldeck.mjs web",
+    "list": "node bin/modeldeck.mjs --list",
+    "doctor": "node bin/modeldeck.mjs --doctor",
+    "check": "node scripts/check.mjs"
+  },
+  "license": "MIT",
+  "keywords": [
+    "ollama",
+    "llm",
+    "local-first",
+    "qwen",
+    "chat",
+    "cli"
+  ],
+  "files": [
+    "bin",
+    "src",
+    "web",
+    "config.json",
+    "*.cmd",
+    "background.ps1"
+  ]
+}

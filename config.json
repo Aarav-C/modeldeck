@@ -1,0 +1,109 @@
+{
+  "defaultModel": "3b",
+  "system": "You are a senior full-stack engineer. You write TypeScript and Next.js. Be concise. Show code when it helps. If a request is ambiguous, state your assumption and proceed.",
+  "providers": {
+    "ollama": {
+      "label": "Ollama",
+      "baseUrl": "http://127.0.0.1:11434/v1",
+      "kind": "local"
+    },
+    "gemini": {
+      "label": "Gemini",
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai",
+      "apiKeyEnv": "GEMINI_API_KEY",
+      "signup": "https://aistudio.google.com/apikey"
+    },
+    "groq": {
+      "label": "Groq",
+      "baseUrl": "https://api.groq.com/openai/v1",
+      "apiKeyEnv": "GROQ_API_KEY",
+      "signup": "https://console.groq.com/keys"
+    },
+    "cerebras": {
+      "label": "Cerebras",
+      "baseUrl": "https://api.cerebras.ai/v1",
+      "apiKeyEnv": "CEREBRAS_API_KEY",
+      "signup": "https://cloud.cerebras.ai/"
+    },
+    "openrouter": {
+      "label": "OpenRouter",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "apiKeyEnv": "OPENROUTER_API_KEY",
+      "signup": "https://openrouter.ai/keys"
+    }
+  },
+  "models": [
+    {
+      "id": "local-1.5b",
+      "label": "Qwen2.5 Coder 1.5B",
+      "provider": "ollama",
+      "model": "qwen2.5-coder:1.5b",
+      "aliases": ["1.5b", "tiny", "complete"],
+      "ctx": 16384,
+      "note": "local, ~73 tok/s, good for quick edits"
+    },
+    {
+      "id": "local-3b",
+      "label": "Qwen2.5 Coder 3B",
+      "provider": "ollama",
+      "model": "qwen2.5-coder:3b",
+      "aliases": ["3b", "local", "default"],
+      "ctx": 16384,
+      "note": "local, ~32 tok/s, 100% GPU, the daily driver"
+    },
+    {
+      "id": "local-7b",
+      "label": "Qwen2.5 Coder 7B",
+      "provider": "ollama",
+      "model": "qwen2.5-coder:7b",
+      "aliases": ["7b", "deep"],
+      "ctx": 8192,
+      "note": "local, ~8 tok/s, close the game first"
+    },
+    {
+      "id": "gemini-flash", "fallback": "gemini-lite",
+      "label": "Gemini 3.8 Flash",
+      "provider": "gemini",
+      "model": "gemini-3.8-flash",
+      "aliases": ["gemini", "flash"],
+      "ctx": 1000000,
+      "note": "cloud, free tier, fast, huge context"
+    },
+    {
+      "id": "gemini-lite", "fallback": "local-3b",
+      "label": "Gemini 3.5 Flash Lite",
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "aliases": ["lite", "gemini-lite"],
+      "ctx": 1000000,
+      "note": "cloud, free tier, higher daily quota than Flash"
+    },
+    {
+      "id": "groq-120b", "fallback": "local-3b",
+      "label": "GPT-OSS 120B on Groq",
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "aliases": ["groq", "oss", "fast"],
+      "ctx": 131072,
+      "note": "cloud, free tier, very fast, daily token cap"
+    },
+    {
+      "id": "cerebras-120b", "fallback": "local-3b",
+      "label": "GPT-OSS 120B on Cerebras",
+      "provider": "cerebras",
+      "model": "gpt-oss-120b",
+      "aliases": ["cerebras", "cb"],
+      "ctx": 65536,
+      "note": "cloud, free tier"
+    },
+    {
+      "id": "openrouter-free", "fallback": "local-3b",
+      "label": "OpenRouter free",
+      "provider": "openrouter",
+      "model": "openrouter/free",
+      "aliases": ["openrouter", "or"],
+      "ctx": 65536,
+      "note": "cloud, free tier; routes to whichever free model is up"
+    }
+  ]
+}

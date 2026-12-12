@@ -1,0 +1,9 @@
+node_modules/
+.env
+.env.*
+*.log
+*.bak
+.modeldeck/
+.DS_Store
+Thumbs.db
+GITHUB_SETUP.md
