@@ -22,6 +22,7 @@ command. No `npm install`, no build step, no database.
 - Repos: each chat is anchored to a folder; its own `AGENTS.md` is the guide
 - MCP servers: real stdio / HTTP tool servers, called in a capped tool loop
 - Any context window from 512 to 1,048,576 tokens on local models
+- Quick: no build step, state and folder scans cached, static files revalidated by ETag, and local models stay warm in VRAM
 
 ## Requirements
 

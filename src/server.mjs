@@ -97,21 +97,33 @@ function modelView(cfg, entry) {
   };
 }
 
-async function stateFor(cfg) {
-  let local = { up: false, count: 0 };
-  if (cfg.providers.ollama) {
-    try {
-      const models = await listProviderModels(cfg.providers.ollama, { timeoutMs: 1500 });
-      local = { up: true, count: models.length };
-    } catch {
-      local = { up: false, count: 0 };
-    }
+// probing Ollama on every /api/state made the app feel slow with it stopped; cache briefly
+let localCache = { at: 0, value: null };
+let localFlight = null;
+
+async function localStatus(cfg) {
+  const provider = cfg.providers.ollama;
+  if (!provider) return { up: false, count: 0 };
+  if (localCache.value && Date.now() - localCache.at < 2000) return localCache.value;
+  if (!localFlight) {
+    localFlight = listProviderModels(provider, { timeoutMs: 700 })
+      .then((models) => ({ up: true, count: models.length }))
+      .catch(() => ({ up: false, count: 0 }))
+      .then((value) => {
+        localCache = { at: Date.now(), value };
+        localFlight = null;
+        return value;
+      });
   }
+  return localFlight;
+}
+
+async function stateFor(cfg) {
   return {
     version: "0.1.0",
     cwd: process.cwd(),
     defaultModel: resolveModel(cfg, cfg.defaultModel).id,
-    local,
+    local: await localStatus(cfg),
     models: cfg.models.map((m) => modelView(cfg, m)),
     providers: Object.fromEntries(
       Object.entries(cfg.providers).map(([id, p]) => [
@@ -127,17 +139,26 @@ async function stateFor(cfg) {
   };
 }
 
-function serveStatic(res, file) {
+function serveStatic(req, res, file) {
   const full = path.join(WEB_DIR, file);
   if (!full.startsWith(WEB_DIR) || !fs.existsSync(full)) {
     res.writeHead(404).end("not found");
     return;
   }
-  const ext = path.extname(full);
-  res.writeHead(200, {
-    "content-type": MIME[ext] ?? "application/octet-stream",
-    "cache-control": "no-store"
-  });
+  const stat = fs.statSync(full);
+  const etag = `"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
+  const headers = {
+    "content-type": MIME[path.extname(full)] ?? "application/octet-stream",
+    "cache-control": "no-cache",
+    etag
+  };
+  // a reload revalidates against the etag instead of re-reading the file
+  if (req.headers["if-none-match"] === etag) {
+    res.writeHead(304, headers).end();
+    return;
+  }
+  headers["content-length"] = stat.size;
+  res.writeHead(200, headers);
   fs.createReadStream(full).pipe(res);
 }
 
@@ -252,7 +273,7 @@ export function startServer({ cfg, port = 4747, open = true }) {
       }
 
       if (route === "/app.css" || route === "/app.js") {
-        serveStatic(res, route.slice(1));
+        serveStatic(req, res, route.slice(1));
         return;
       }
 

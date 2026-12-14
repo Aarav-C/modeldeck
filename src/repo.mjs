@@ -24,6 +24,12 @@ const MARKERS = ["package.json", "AGENTS.md", ".git", "Cargo.toml", "go.mod", "p
 
 const guideCache = new Map();
 
+// directory scans are the slowest part of /api/state, so results live for a moment
+const REPO_TTL_MS = 2000;
+let rootsCache = { stamp: "", list: [] };
+let allCache = { stamp: "", list: [] };
+let reposCache = { stamp: "", at: 0, list: [] };
+
 function isDir(dir) {
   try {
     return fs.statSync(dir).isDirectory();
@@ -80,15 +86,30 @@ function defaultRoots() {
   return uniqueDirs([workspaceRoot(), launchRoot()]);
 }
 
+function rootsStamp() {
+  try {
+    const stat = fs.statSync(REPO_FILE);
+    return `${stat.mtimeMs}:${stat.size}`;
+  } catch {
+    return "missing";
+  }
+}
+
 function readRoots() {
+  const stamp = rootsStamp();
+  if (rootsCache.stamp === stamp) return rootsCache.list;
   const data = readJson(REPO_FILE);
   const stored = Array.isArray(data?.roots) ? data.roots.map(String) : [];
-  return uniqueDirs(stored);
+  rootsCache = { stamp, list: uniqueDirs(stored) };
+  return rootsCache.list;
 }
 
 // stored roots plus the folders that must always work (workspace + launch folder)
 export function allRoots() {
-  return uniqueDirs([...readRoots(), ...defaultRoots()]);
+  const stamp = `${rootsStamp()}|${launchRoot()}`;
+  if (allCache.stamp === stamp) return allCache.list;
+  allCache = { stamp, list: uniqueDirs([...readRoots(), ...defaultRoots()]) };
+  return allCache.list;
 }
 
 function writeRoots(roots) {
@@ -161,6 +182,9 @@ function scanRoot(root) {
 
 export function listRepos() {
   if (!fs.existsSync(REPO_FILE)) writeRoots(allRoots());
+  const stamp = `${rootsStamp()}|${launchRoot()}`;
+  if (reposCache.stamp === stamp && Date.now() - reposCache.at < REPO_TTL_MS) return reposCache.list;
+
   const out = [];
   for (const root of allRoots()) {
     for (const repo of scanRoot(root)) {
@@ -172,10 +196,12 @@ export function listRepos() {
   for (const repo of out) {
     if (counts.get(repo.name) > 1) repo.name = `${repo.name} (${baseName(path.dirname(repo.path))})`;
   }
-  return out.sort((a, b) => {
+  out.sort((a, b) => {
     if (same(a.root, b.root)) return a.rel.localeCompare(b.rel);
     return a.name.localeCompare(b.name);
   });
+  reposCache = { stamp, at: Date.now(), list: out };
+  return out;
 }
 
 export function resolveRepo(spec) {
@@ -203,6 +229,7 @@ export function addRoot(spec) {
   const roots = allRoots();
   if (roots.some((root) => same(root, full))) return describe(full, full);
   writeRoots([...roots, full]);
+  reposCache = { stamp: "", at: 0, list: [] };
   return describe(full, full);
 }
 
