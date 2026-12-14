@@ -19,6 +19,7 @@ command. No `npm install`, no build step, no database.
 - Streaming replies, live tok/s, context estimate, `Ctrl+C` to cancel a reply
 - Agents: one-click presets for model, system prompt, skills and tools
 - Skills: markdown instruction packs, on by default, by keyword, or per chat
+- Repos: each chat is anchored to a folder; its own `AGENTS.md` is the guide
 - MCP servers: real stdio / HTTP tool servers, called in a capped tool loop
 - Any context window from 512 to 1,048,576 tokens on local models
 
@@ -130,12 +131,16 @@ modeldeck web --port 5000 --no-open # other port, do not open a browser
 ```
 
 Same engine, same sessions, same `config.json`. Sidebar lists past chats, the top-right
-picker switches models, the composer attaches files, and "run command" runs in the folder
-you launched from.
+picker switches models, the composer attaches files, and "run command" runs in the folder of
+the current repo (the folder in the header's repo pill).
 
 The token in the URL is the only credential and the server binds to `127.0.0.1`, so it is
 not reachable from the network. Do not paste the link around; anyone on this machine who has
 it can chat. `Ctrl+C` in the terminal stops the server.
+
+Local models are pinned with `keep_alive: 30m`, and choosing one in the picker warms it in
+the background, so the first reply does not sit silent while a slow disk loads 2 GB of
+weights. `ctrl K` → **Warm current model**, or `/warm`, loads it on demand.
 
 ### Agents
 
@@ -181,6 +186,23 @@ otherwise. The loop stops after 6 rounds or 32 tools, results are truncated, and
 is handed back to the model instead of ending the reply. Commands run as your user account,
 so only add servers you trust.
 
+### Repos and AGENTS.md
+
+Every chat is anchored to one folder. The repo pill next to the model picker shows the
+current one; click it to switch, or press **+ add folder** to register a path outside the
+workspace. The list is discovered on first run from your workspace root plus the folder the
+server started in, and saved to `~/.modeldeck/repos.json`. Nested folders are found one level
+deep, so `saas/invoicepilot` and `saas/linknest` show up without configuration.
+
+The current folder's own `AGENTS.md` is loaded as `<repo name="…" path="…">` in the system
+prompt, capped at 8 KB. Only that file goes in — when an app has its own guide, the root
+contract stays out. The composer shows `repo: <name>`; click the tag to switch the guide off
+for that chat. Switching repo while a chat already has messages asks first and starts a new
+chat, so one conversation never mixes two folders.
+
+Attachments by relative path and `run command` both use the chat's folder. MCP servers are
+spawned once with the roots you gave them, so a filesystem server does not follow the pill.
+
 ### Context size
 
 Local models take any integer from 512 to 1,048,576 in the header field or the settings
@@ -221,7 +243,8 @@ bin/modeldeck.mjs   arg parsing, REPL vs one-shot
 src/config.mjs      provider + model registry, alias resolution
 src/provider.mjs    SSE streaming, tool-call assembly, model listing
 src/session.mjs     JSON sessions under ~/.modeldeck/sessions
-src/chat.mjs        message assembly, skill blocks, token estimate
+src/chat.mjs        message assembly, skill + repo blocks, token estimate
+src/repo.mjs        folder discovery, repos.json, AGENTS.md guide
 src/skills.mjs      markdown skills, keyword activation
 src/agents.mjs      agent presets in ~/.modeldeck/agents.json
 src/mcp.mjs         MCP client pool, tools/list, tools/call

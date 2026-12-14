@@ -79,6 +79,10 @@
           </div>
 
           <span id="providerPill" class="pill subtle">ollama</span>
+          <button id="repoPill" class="pill repo" type="button" title="Change repo">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h6l2 2h10v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" /></svg>
+            <span id="repoName">workspace</span>
+          </button>
           <span class="ws" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i></span>
           <span id="chatTitle" class="chat-title"></span>
 
@@ -226,6 +230,30 @@
         <p class="sheet-note">Local replies run on the machine. Nothing leaves it without a cloud model and a key.</p>
       </div>
     </div>
+
+    <dialog id="reposDlg" class="sheet repo-sheet">
+      <div class="sheet-form">
+        <div class="sheet-head">
+          <h2>repos</h2>
+          <button type="button" class="icon-btn" data-close="reposDlg" aria-label="Close">&times;</button>
+        </div>
+        <p class="sheet-note">
+          One folder per chat. Its own AGENTS.md is loaded as the guide; the root guide stays out
+          when the app has one. Switching with a chat open starts a new chat.
+        </p>
+        <div id="repoPane" class="repo-pane" role="list"></div>
+        <div class="field">
+          <span>Add a folder</span>
+          <div class="ctx-line">
+            <input id="repoPath" type="text" spellcheck="false" placeholder="C:\path\to\project" />
+            <button type="button" id="repoAdd" class="ghost-btn">Add</button>
+          </div>
+        </div>
+        <div class="sheet-foot">
+          <span class="dim small" id="repoFoot">repos are stored in ~/.modeldeck/repos.json</span>
+        </div>
+      </div>
+    </dialog>
 
     <dialog id="settingsDlg" class="sheet settings-sheet">
       <form method="dialog" class="sheet-form">

@@ -146,6 +146,7 @@ export async function streamChat({
     delete body.temperature;
     delete body.max_tokens;
     body.options = { num_ctx: entry.ctx, temperature: temperature ?? undefined, num_predict: maxTokens };
+    body.keep_alive = "30m";
   }
 
   const controller = new AbortController();

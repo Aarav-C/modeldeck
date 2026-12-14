@@ -2,6 +2,13 @@
 
 All notable changes are listed here. Format based on [Keep a Changelog](https://keepachangelog.com/).
 
+## [Unreleased]
+
+### Added
+- Repos: every chat is anchored to a folder, with auto-discovery in `~/.modeldeck/repos.json`, a repo pill, add-folder and per-chat cwd for attachments and `/run`.
+- The current folder's own `AGENTS.md` is injected as a `<repo>` guide (8 KB cap), with a composer tag to switch it off per chat.
+- Local models keep 30 minutes in memory, and picking a model (or `/warm`) loads it before the first message.
+
 ## [0.1.0] - 2026-12-13
 
 ### Added

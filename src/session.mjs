@@ -24,6 +24,7 @@ export function createSession({ entry, system, cwd }) {
     skills: [],
     mcp: [],
     tools: false,
+    guide: true,
     agent: null,
     files: [],
     messages: [],

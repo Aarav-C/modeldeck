@@ -14,6 +14,13 @@
     modelSelect: $("modelSelect"),
     modelDot: $("modelDot"),
     providerPill: $("providerPill"),
+    repoPill: $("repoPill"),
+    repoName: $("repoName"),
+    reposDlg: $("reposDlg"),
+    repoPane: $("repoPane"),
+    repoPath: $("repoPath"),
+    repoAdd: $("repoAdd"),
+    repoFoot: $("repoFoot"),
     chatTitle: $("chatTitle"),
     ctxInput: $("ctxInput"),
     ctxInput2: $("ctxInput2"),
@@ -143,6 +150,10 @@
     skillIds: [],
     mcpIds: [],
     tools: false,
+    repos: [],
+    repo: null,
+    guide: true,
+    warming: {},
     agentId: null,
     startedAt: 0,
     speedTimer: null,
@@ -471,6 +482,141 @@
     updateModelChrome();
     updateCtxPill();
     if (!quiet) toast(`Model: ${modelLabel(id)}`, "ok");
+    if (!quiet) warmModel(id);
+  }
+
+  /* ---------------- repos ---------------- */
+
+  function samePath(a, b) {
+    return String(a ?? "").toLowerCase() === String(b ?? "").toLowerCase();
+  }
+
+  function activeCwd() {
+    return S.repo?.path || S.session?.cwd || MD.cwd || "";
+  }
+
+  function shortPath(full) {
+    const home = /^([A-Za-z]:\\Users\\[^\\]+)/.exec(full)?.[1];
+    return home ? full.replace(home, "~") : full;
+  }
+
+  function repoByPath(value) {
+    if (!value) return null;
+    const found = S.repos.find((repo) => samePath(repo.path, value));
+    if (found) return found;
+    const name = String(value).split(/[\\/]/).filter(Boolean).pop() || String(value);
+    return { id: value, path: value, name, rel: name, hasAgents: false, hasGit: false, exists: true };
+  }
+
+  function renderRepoPill() {
+    const repo = S.repo;
+    ui.repoName.textContent = repo?.name ?? "workspace";
+    ui.repoPill.title = `${activeCwd()}${repo?.hasAgents ? `\nAGENTS.md ${S.guide ? "on" : "off"}` : "\nno AGENTS.md"}\nclick to switch`;
+    ui.repoPill.classList.toggle("guide", Boolean(repo?.hasAgents && S.guide));
+    ui.repoPill.classList.toggle("off", Boolean(repo?.hasAgents && !S.guide));
+  }
+
+  function renderRepoPane() {
+    ui.repoPane.innerHTML = "";
+    if (!S.repos.length) {
+      const empty = document.createElement("div");
+      empty.className = "pane-empty";
+      empty.textContent = "no folders found — add one below";
+      ui.repoPane.appendChild(empty);
+      return;
+    }
+    for (const repo of S.repos) {
+      const active = samePath(repo.path, activeCwd());
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = `repo-item${active ? " active" : ""}`;
+      row.dataset.path = repo.path;
+      row.setAttribute("role", "listitem");
+      row.setAttribute("aria-current", String(active));
+      const flags = [repo.hasAgents ? "AGENTS.md" : "", repo.hasGit ? "git" : ""].filter(Boolean).join(" · ");
+      const where = repo.rel === "." ? shortPath(repo.path) : repo.rel;
+      row.innerHTML =
+        `<span class="repo-item-main"><span class="repo-item-name">${escapeHtml(repo.name)}</span>` +
+        `<span class="repo-item-path">${escapeHtml(where)}</span></span>` +
+        `<span class="repo-item-flags">${escapeHtml(flags)}</span>`;
+      ui.repoPane.appendChild(row);
+    }
+  }
+
+  function openRepos() {
+    if (S.streaming) return toast("Stop the current reply first");
+    renderRepoPane();
+    ui.repoFoot.textContent = `${S.repos.length} folder${S.repos.length === 1 ? "" : "s"} · saved in ~/.modeldeck/repos.json`;
+    if (!ui.reposDlg.open) ui.reposDlg.showModal();
+  }
+
+  function switchRepo(repo) {
+    if (!repo?.path) return;
+    if (S.streaming) return toast("Stop the current reply first");
+    const current = S.session?.cwd || activeCwd();
+    const dirty = Boolean(S.session?.messages?.length);
+    if (dirty && !samePath(current, repo.path)) {
+      const ok = confirm(`Start a new chat in "${repo.name}"?\n\nThis chat stays in ${shortPath(current)}.`);
+      if (!ok) return;
+      newChat();
+    }
+    S.repo = repo;
+    S.guide = true;
+    localStorage.setItem("md.repo", repo.path);
+    if (S.session) {
+      S.session.cwd = repo.path;
+      S.session.guide = true;
+      if (S.session.id) persistSession({ cwd: repo.path, guide: true });
+    }
+    if (ui.reposDlg.open) ui.reposDlg.close();
+    renderRepoPill();
+    renderActiveTags();
+    updateStatusCwd();
+    toast(`Repo: ${repo.name}${repo.hasAgents ? " · guide on" : ""}`, "ok");
+  }
+
+  async function addRepoFromDialog() {
+    const value = ui.repoPath.value.trim();
+    if (!value) return ui.repoPath.focus();
+    try {
+      const result = await api("/api/repos", { method: "POST", body: { path: value } });
+      if (result.error) throw new Error(result.error);
+      S.repos = result.repos;
+      ui.repoPath.value = "";
+      const added = S.repos.find((repo) => samePath(repo.path, result.added?.path)) ?? result.added;
+      renderRepoPane();
+      if (added) switchRepo(added);
+      toast(`Added ${added?.name ?? "folder"}`, "ok");
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  }
+
+  function toggleGuide() {
+    if (!S.repo?.hasAgents) return toast("This folder has no AGENTS.md");
+    S.guide = !S.guide;
+    if (S.session) {
+      S.session.guide = S.guide;
+      if (S.session.id) persistSession({ guide: S.guide });
+    }
+    renderRepoPill();
+    renderActiveTags();
+    toast(S.guide ? `Guide on: ${S.repo.name}/AGENTS.md` : "Repo guide off", S.guide ? "ok" : "");
+  }
+
+  async function warmModel(id) {
+    const model = S.models.find((m) => m.id === id);
+    if (!model || model.access !== "local" || S.warming[id]) return;
+    S.warming[id] = true;
+    const started = Date.now();
+    try {
+      const result = await api("/api/warm", { method: "POST", body: { model: id } });
+      if (result?.ok && Date.now() - started > 1500) toast(`${model.label} loaded`, "ok");
+    } catch {
+      // a warm miss is not worth interrupting a chat
+    } finally {
+      S.warming[id] = false;
+    }
   }
 
   /* ---------------- sessions ---------------- */
@@ -611,6 +757,7 @@
     S.filter = "";
     renderAttachments();
     renderMessages();
+    renderRepoPill();
     updateCtxPill();
     renderSessions();
     closeAll();
@@ -646,7 +793,10 @@
       S.skillIds = (session.skills ?? []).map(String);
       S.mcpIds = (session.mcp ?? []).map(String);
       S.tools = Boolean(session.tools);
+      S.guide = session.guide !== false;
+      S.repo = repoByPath(session.cwd) ?? S.repo;
       S.agentId = session.agent ?? null;
+      renderRepoPill();
       renderActiveTags();
       renderAgents();
       if (S.models.some((m) => m.id === session.model)) selectModel(session.model, true);
@@ -657,6 +807,7 @@
       renderAttachments();
       renderSessions();
       updateCtxPill();
+      updateStatusCwd();
       closeSidebar();
     } catch (err) {
       toast(err.message, "error");
@@ -1055,7 +1206,7 @@
 
   async function runTurn({ text, attachments = [], keep = null, system }) {
     if (!S.session) {
-      S.session = { id: null, model: S.model, messages: [], files: [], title: null };
+      S.session = { id: null, model: S.model, cwd: activeCwd(), guide: S.guide, messages: [], files: [], title: null };
     }
     if (S.model) S.session.model = S.model;
 
@@ -1135,6 +1286,8 @@
           skills: S.skillIds,
           mcp: S.mcpIds,
           tools: S.tools,
+          guide: S.guide,
+          cwd: activeCwd(),
           agentId: S.agentId
         }),
         signal: controller.signal
@@ -1382,11 +1535,10 @@
   }
 
   function updateStatusCwd() {
-    const cwd = MD.cwd || "";
-    const home = /^([A-Za-z]:\\Users\\[^\\]+)/.exec(cwd)?.[1];
-    ui.statusCwd.textContent = home ? cwd.replace(home, "~") : cwd;
+    const cwd = activeCwd();
+    ui.statusCwd.textContent = shortPath(cwd);
     ui.statusCwd.title = cwd;
-    ui.cwdLabel.textContent = cwd;
+    ui.cwdLabel.textContent = shortPath(cwd);
   }
 
   /* ---------------- slash commands ---------------- */
@@ -1398,6 +1550,8 @@
     { cmd: "/new", desc: "start a new chat", run: () => newChat() },
     { cmd: "/export", desc: "download markdown", run: () => exportChat() },
     { cmd: "/model", desc: "switch model", run: () => openModelPalette() },
+    { cmd: "/repo", desc: "switch repo folder", run: () => openRepos() },
+    { cmd: "/warm", desc: "load the current model", run: () => warmModel(S.model) },
     { cmd: "/agent", desc: "agents", run: () => openAgents() },
     { cmd: "/skills", desc: "skills", run: () => openSkills() },
     { cmd: "/mcp", desc: "MCP servers", run: () => openMcp() },
@@ -1465,6 +1619,8 @@
     { label: "Attach path", hint: "type a path", ico: "⌁", run: () => attachPath() },
     { label: "Run command", hint: "shell", ico: "$", run: () => runCommand() },
     { label: "Agents", hint: "presets: model + system + skills", ico: "◆", run: () => openAgents() },
+    { label: "Change repo", hint: "folder + its AGENTS.md", ico: "◈", run: () => openRepos() },
+    { label: "Warm current model", hint: "load it into memory now", ico: "◉", run: () => warmModel(S.model) },
     { label: "Skills", hint: "reusable instruction packs", ico: "✦", run: () => openSkills() },
     { label: "MCP servers", hint: "tools from external servers", ico: "⚙", run: () => openMcp() },
     { label: "Session settings", hint: "temp · system", ico: "⚙", run: () => openSettings() },
@@ -1736,6 +1892,9 @@
     ui.activeTags.innerHTML = "";
     const agent = agentOf(S.agentId);
     if (agent) tagButton(`${agent.emoji || "◆"} ${agent.name}`, true, () => openAgents());
+    if (S.repo?.hasAgents) {
+      tagButton(S.guide ? `repo: ${S.repo.name}` : "repo guide off", S.guide, toggleGuide);
+    }
     if (S.skillIds.length) {
       tagButton(`${S.skillIds.length} skill${S.skillIds.length === 1 ? "" : "s"}`, true, () => openSkills());
     }
@@ -2236,7 +2395,7 @@
   /* ---------------- commands ---------------- */
 
   async function attachPath() {
-    const path = prompt(`Attach a file, relative to:\n${MD.cwd}`);
+    const path = prompt(`Attach a file, relative to:\n${activeCwd()}`);
     if (!path) return;
     try {
       const file = await api("/api/attach", {
@@ -2251,7 +2410,7 @@
 
   async function runCommand() {
     if (!S.session?.id) return toast("Send one message first, then run commands");
-    const command = prompt(`Run in:\n${MD.cwd}`);
+    const command = prompt(`Run in:\n${activeCwd()}`);
     if (!command) return;
     try {
       const result = await api("/api/run", {
@@ -2317,6 +2476,19 @@
   /* ---------------- events ---------------- */
 
   ui.modelSelect.addEventListener("change", (event) => selectModel(event.target.value));
+
+  ui.repoPill.addEventListener("click", openRepos);
+  ui.repoAdd.addEventListener("click", addRepoFromDialog);
+  ui.repoPath.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      addRepoFromDialog();
+    }
+  });
+  ui.repoPane.addEventListener("click", (event) => {
+    const row = event.target.closest(".repo-item");
+    if (row) switchRepo(repoByPath(row.dataset.path));
+  });
 
   ui.themeRow.addEventListener("click", (event) => {
     const swatch = event.target.closest("[data-theme-pick]");
@@ -2799,12 +2971,21 @@
       S.agents = state.agents ?? [];
       S.skills = state.skills ?? [];
       S.mcp = state.mcp ?? [];
+      S.repos = state.repos ?? [];
+      const savedRepo = localStorage.getItem("md.repo");
+      S.repo =
+        S.repos.find((repo) => samePath(repo.path, savedRepo)) ??
+        S.repos.find((repo) => samePath(repo.path, state.cwd)) ??
+        S.repos[0] ??
+        null;
       S.skillIds = S.skills.filter((skill) => skill.default).map((skill) => skill.id);
       const saved = localStorage.getItem("md.model");
       S.model = S.models.some((m) => m.id === saved) ? saved : state.defaultModel;
       renderModelSelect();
       renderSessions();
       renderAgents();
+      renderRepoPill();
+      updateStatusCwd();
       renderActiveTags();
       renderCtxChips();
       updateExtensionCounts();

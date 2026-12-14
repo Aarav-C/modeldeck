@@ -21,6 +21,7 @@ import { streamWithFallback } from "./fallback.mjs";
 import { buildMessages, estimateTokens, summarize } from "./chat.mjs";
 import { deleteSkill, listSkills, skillBlock, writeSkill } from "./skills.mjs";
 import { deleteAgent, getAgent, listAgents, writeAgent } from "./agents.mjs";
+import { addRoot, listRepos, resolveRepo } from "./repo.mjs";
 import {
   callTool,
   closeAll,
@@ -121,7 +122,8 @@ async function stateFor(cfg) {
     sessions: listSessions(),
     agents: listAgents(),
     skills: listSkills(),
-    mcp: serverViews()
+    mcp: serverViews(),
+    repos: listRepos()
   };
 }
 
@@ -188,6 +190,30 @@ function runCommand(command, cwd, timeoutMs = 180000) {
     });
     child.on("close", (status) => done(status ?? 1));
   });
+}
+
+// loads a local model into memory now, so the first reply does not wait for it
+async function warmModel(cfg, id) {
+  const entry = resolveModel(cfg, id);
+  const provider = providerOf(cfg, entry);
+  if (provider.kind !== "local") return { ok: false, error: "local models only" };
+  const base = String(provider.baseUrl).replace(/\/v1\/?$/, "");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 120000);
+  const started = Date.now();
+  try {
+    const response = await fetch(`${base}/api/generate`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model: entry.model, prompt: "", stream: false, keep_alive: "30m" }),
+      signal: controller.signal
+    });
+    if (!response.ok) throw new Error(`ollama said ${response.status}`);
+    await response.text();
+    return { ok: true, id: entry.id, ms: Date.now() - started };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export function startServer({ cfg, port = 4747, open = true }) {
@@ -296,6 +322,37 @@ export function startServer({ cfg, port = 4747, open = true }) {
         // pick the new overlay up now so an ad-hoc model lists without a restart
         Object.assign(cfg, loadConfig());
         json(res, 200, { ctx, id: model.id });
+        return;
+      }
+
+      if (route === "/api/repos") {
+        if (req.method === "GET") {
+          json(res, 200, { repos: listRepos(), cwd: process.cwd() });
+          return;
+        }
+        if (req.method === "POST") {
+          const body = await readBody(req);
+          try {
+            const added = addRoot(body.path);
+            json(res, 200, { added, repos: listRepos() });
+          } catch (err) {
+            json(res, 200, { error: err.message });
+          }
+          return;
+        }
+      }
+
+      if (route === "/api/warm" && req.method === "POST") {
+        const body = await readBody(req);
+        if (busy) {
+          json(res, 200, { ok: false, error: "busy" });
+          return;
+        }
+        try {
+          json(res, 200, await warmModel(cfg, body.model));
+        } catch (err) {
+          json(res, 200, { ok: false, error: err.message });
+        }
         return;
       }
 
@@ -503,6 +560,15 @@ export function startServer({ cfg, port = 4747, open = true }) {
           if (Array.isArray(body.skills)) session.skills = body.skills.map(String).slice(0, 40);
           if (Array.isArray(body.mcp)) session.mcp = body.mcp.map(String).slice(0, 40);
           if (typeof body.tools === "boolean") session.tools = body.tools;
+          if (typeof body.guide === "boolean") session.guide = body.guide;
+          if (typeof body.cwd === "string" && body.cwd) {
+            try {
+              session.cwd = resolveRepo(body.cwd).path;
+            } catch (err) {
+              json(res, 400, { error: err.message });
+              return;
+            }
+          }
           if (body.agent === null || typeof body.agent === "string") session.agent = body.agent || null;
           if (typeof body.model === "string" && body.model) {
             try {
@@ -524,6 +590,8 @@ export function startServer({ cfg, port = 4747, open = true }) {
             skills: session.skills ?? [],
             mcp: session.mcp ?? [],
             tools: Boolean(session.tools),
+            guide: session.guide !== false,
+            cwd: session.cwd,
             agent: session.agent ?? null
           });
           return;
@@ -606,13 +674,23 @@ async function handleChat({ cfg, req, res, busy, setBusy }) {
 
   let session;
   let entry;
+  let startCwd = process.cwd();
+  if (body.cwd) {
+    try {
+      startCwd = resolveRepo(body.cwd).path;
+    } catch (err) {
+      json(res, 400, { error: err.message });
+      return;
+    }
+  }
   if (body.sessionId) {
     session = loadSession(body.sessionId);
     entry = resolveModel(cfg, body.model ?? session.model);
   } else {
     entry = resolveModel(cfg, body.model ?? cfg.defaultModel);
     const agent = typeof body.agentId === "string" && body.agentId ? getAgent(body.agentId) : null;
-    session = createSession({ entry, system: agent?.system || cfg.system, cwd: process.cwd() });
+    session = createSession({ entry, system: agent?.system || cfg.system, cwd: startCwd });
+    session.guide = body.guide !== false;
     if (agent) {
       const chosen = agent.model ? resolveModel(cfg, agent.model) : entry;
       const localAgent = cfg.providers[chosen.provider]?.kind === "local";
@@ -629,6 +707,8 @@ async function handleChat({ cfg, req, res, busy, setBusy }) {
   }
 
   const provider = providerOf(cfg, entry);
+  if (body.cwd) session.cwd = startCwd;
+  if (typeof body.guide === "boolean") session.guide = body.guide;
   if (Number.isFinite(Number(body.temperature))) session.temperature = Number(body.temperature);
   if (typeof body.system === "string") session.system = body.system.slice(0, 8000);
   if (Array.isArray(body.skills)) session.skills = body.skills.map(String).slice(0, 40);

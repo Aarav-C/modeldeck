@@ -1,5 +1,4 @@
-import fs from "node:fs";
-import path from "node:path";
+import { repoGuide } from "./repo.mjs";
 
 export function fileBlock(files) {
   if (!files.length) return "";
@@ -9,19 +8,10 @@ export function fileBlock(files) {
   return `These files are attached as context. Use them, do not invent their contents.\n\n${blocks}`;
 }
 
-// shared project knowledge, read fresh from the session folder
-function projectBlock(cwd) {
-  if (!cwd) return "";
-  return ["AGENTS.md", "docs/PLAN.md"]
-    .map((name) => {
-      try {
-        return `<project path="${name}">\n${fs.readFileSync(path.join(cwd, name), "utf8").slice(0, 8000)}\n</project>`;
-      } catch {
-        return "";
-      }
-    })
-    .filter(Boolean)
-    .join("\n\n");
+// the repo's own AGENTS.md, unless the chat switched the guide off
+function projectBlock(session) {
+  if (session.guide === false) return "";
+  return repoGuide(session.cwd).text;
 }
 
 // drops the oldest turns, leaving a quarter of the window for the reply
@@ -43,7 +33,7 @@ export function buildMessages(session, { skillText = "", toolHint = "" } = {}) {
     skillText,
     toolHint,
     editRule,
-    projectBlock(session.cwd),
+    projectBlock(session),
     fileBlock(session.files ?? [])
   ]
     .filter(Boolean)
